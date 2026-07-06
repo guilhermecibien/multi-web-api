@@ -1,40 +1,40 @@
 # Multi Web API Extension
 
-Extensao para Chrome desenvolvida para apoiar a integracao entre o WhatsApp Web e a plataforma, com foco em instalacao simples, operacao previsivel e compatibilidade com multiplos dominios.
+Extensão para Chrome desenvolvida para apoiar a integração entre o WhatsApp Web e a plataforma, com foco em instalação simples, operação previsível e compatibilidade com múltiplos domínios.
 
-## Visao geral
+## Visão geral
 
-A extensao atua como componente de apoio ao fluxo de conexao do sistema, permitindo:
+A extensão atua como componente de apoio ao fluxo de conexão do sistema, permitindo:
 
 - abrir e monitorar o WhatsApp Web a partir do navegador;
-- integrar a sessao ao fluxo do aplicativo;
-- oferecer um modo manual para casos em que a automacao nao esteja disponivel;
-- manter a operacao no navegador do usuario, sem depender de servicos intermediarios.
+- integrar a sessão ao fluxo do aplicativo;
+- oferecer um modo manual para casos em que a automação não esteja disponível;
+- manter a operação no navegador do usuário, sem depender de serviços intermediários.
 
 ## Funcionalidades
 
-- Compatibilidade com o fluxo automatico de conexao.
-- Suporte a execucao em dominios diferentes.
-- Alternativa manual por meio do popup da extensao.
-- Estrutura separada entre ponte de comunicacao, background e interface.
+- Compatibilidade com o fluxo automático de conexão.
+- Suporte à execução em domínios diferentes.
+- Alternativa manual por meio do popup da extensão.
+- Estrutura separada entre ponte de comunicação, background e interface.
 
-## Instalacao em modo desenvolvedor
+## Instalação em modo desenvolvedor
 
 1. Abra `chrome://extensions`.
 2. Ative o `Modo do desenvolvedor`.
-3. Clique em `Carregar sem compactacao`.
+3. Clique em `Carregar sem compactação`.
 4. Selecione a pasta deste projeto.
 
 ## Estrutura do projeto
 
-- `manifest.json` - configuracao da extensao.
-- `background.js` - orquestra o fluxo principal da extensao.
-- `content-bridge.js` - ponte de comunicacao entre a pagina e a extensao.
-- `popup.html` / `popup.js` - interface manual da extensao.
-- `icons/` - icones utilizados pela extensao.
+- `manifest.json` - configuração da extensão.
+- `background.js` - orquestra o fluxo principal da extensão.
+- `content-bridge.js` - ponte de comunicação entre a página e a extensão.
+- `popup.html` / `popup.js` - interface manual da extensão.
+- `icons/` - ícones utilizados pela extensão.
 
-## Observacoes
+## Observações
 
-- A extensao utiliza permissoes amplas para funcionar em diferentes dominios.
-- Recomenda-se revisar as politicas internas do ambiente antes de publicar em producao.
-- Para distribuicao publica, valide tambem os requisitos da Chrome Web Store.
+- A extensão utiliza permissões amplas para funcionar em diferentes domínios.
+- Recomenda-se revisar as políticas internas do ambiente antes de publicar em produção.
+- Para distribuição pública, valide também os requisitos da Chrome Web Store.
