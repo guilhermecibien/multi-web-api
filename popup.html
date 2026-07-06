@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1120;
+        --panel: #121a2e;
+        --panel-2: #17203a;
+        --line: rgba(148, 163, 184, 0.16);
+        --text: #e5e9f5;
+        --muted: #8a94ab;
+        --accent: #6d5ef8;
+        --accent-2: #8b7bff;
+        --accent-soft: rgba(109, 94, 248, 0.14);
+        --ok: #35d399;
+        --err: #f2596b;
+        --warn: #f5a935;
+      }
+      * { box-sizing: border-box; }
+      body {
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        width: 350px;
+        margin: 0;
+        padding: 0;
+        font-size: 13px;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 16px;
+        background: linear-gradient(135deg, #171f38 0%, #0b1120 100%);
+        border-bottom: 1px solid var(--line);
+      }
+      .topbar .mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        flex: none;
+        box-shadow: 0 6px 14px rgba(109, 94, 248, 0.35);
+      }
+      .topbar .titles { flex: 1; min-width: 0; }
+      .topbar h1 {
+        font-size: 13.5px;
+        margin: 0;
+        font-weight: 700;
+        letter-spacing: 0.1px;
+      }
+      .topbar .sub {
+        font-size: 10.5px;
+        color: var(--muted);
+        margin-top: 1px;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 4px 9px;
+        border-radius: 999px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .status-pill .dot {
+        width: 6px; height: 6px; border-radius: 50%;
+        background: var(--muted);
+        box-shadow: 0 0 0 3px transparent;
+      }
+      .status-pill.online .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(53, 211, 153, 0.18); }
+      .status-pill.online { color: var(--ok); }
+      .status-pill.waiting .dot { background: var(--warn); box-shadow: 0 0 0 3px rgba(245, 169, 53, 0.18); }
+      .status-pill.waiting { color: var(--warn); }
+      .status-pill.offline .dot { background: var(--err); box-shadow: 0 0 0 3px rgba(242, 89, 107, 0.18); }
+      .status-pill.offline { color: var(--err); }
+
+      .content { padding: 14px 16px 16px; }
+
+      .stack { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+
+      button {
+        display: block;
+        width: 100%;
+        padding: 10px 12px;
+        font-size: 12.5px;
+        font-weight: 600;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+        transition: filter 0.12s, background 0.12s, border-color 0.12s;
+        font-family: inherit;
+      }
+      button:hover:not(:disabled) { filter: brightness(1.08); }
+      button.secondary {
+        background: var(--panel-2);
+        color: var(--text);
+        border-color: var(--line);
+      }
+      button.secondary:hover:not(:disabled) { border-color: var(--accent-2); }
+      button.ghost {
+        background: transparent;
+        color: var(--muted);
+        border-color: var(--line);
+        font-weight: 500;
+      }
+      button.ghost:hover:not(:disabled) { color: var(--text); border-color: var(--accent-2); }
+      button.danger { background: var(--err); }
+      button:disabled { opacity: 0.4; cursor: default; filter: none; }
+
+      .section {
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--panel);
+        padding: 10px 12px;
+        margin-bottom: 10px;
+      }
+
+      details.section { padding: 0; }
+      details.section summary {
+        cursor: pointer;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--muted);
+        list-style: none;
+        padding: 10px 12px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      details.section summary::before {
+        content: "▸";
+        display: inline-block;
+        transition: transform 0.15s;
+        color: var(--accent-2);
+      }
+      details.section[open] summary::before { transform: rotate(90deg); }
+      details.section > *:not(summary) { padding: 0 12px; }
+      details.section > summary + * { margin-top: 2px; }
+      details.section > *:last-child { padding-bottom: 12px; }
+
+      .row { display: flex; gap: 6px; }
+      input, select {
+        width: 100%;
+        margin-bottom: 6px;
+        padding: 8px 9px;
+        font-size: 12px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: inherit;
+      }
+      input::placeholder { color: #5a6478; }
+      input:focus, select:focus { outline: none; border-color: var(--accent-2); }
+      select { width: auto; }
+
+      .opt {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        font-size: 11.5px;
+        color: var(--muted);
+        margin: 0 0 10px;
+        cursor: pointer;
+        line-height: 1.4;
+      }
+      .opt input { width: auto; margin: 2px 0 0; accent-color: var(--accent); }
+      .opt em { font-style: normal; color: #5a6478; }
+
+      #wipeConfirm {
+        display: none;
+        border: 1px solid var(--err);
+        border-radius: 11px;
+        padding: 11px 12px;
+        margin-bottom: 10px;
+        background: rgba(242, 89, 107, 0.09);
+      }
+      #wipeConfirm p { margin: 0 0 9px; font-size: 11.5px; line-height: 1.45; color: var(--text); }
+
+      #card { display: none; }
+      #card.show { display: block; }
+      .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; }
+      .kv .k { color: var(--muted); }
+      .kv .v { font-weight: 600; text-align: right; word-break: break-all; color: var(--text); }
+      .checks { margin: 9px 0; display: grid; gap: 5px; }
+      .chk { display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
+      .chk .ic {
+        width: 16px; height: 16px;
+        border-radius: 5px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 10px; font-weight: 700; flex: none;
+      }
+      .chk.yes .ic { background: rgba(53, 211, 153, 0.16); color: var(--ok); }
+      .chk.no .ic { background: rgba(242, 89, 107, 0.16); color: var(--err); }
+      .warn-line {
+        color: var(--warn);
+        font-size: 11px;
+        margin-top: 8px;
+        padding: 7px 9px;
+        background: rgba(245, 169, 53, 0.1);
+        border-radius: 7px;
+      }
+
+      #status {
+        font-size: 11px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: var(--muted);
+        padding: 9px 10px;
+        border-radius: 9px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        max-height: 120px;
+        overflow: auto;
+      }
+      #status.err { color: var(--err); border-color: rgba(242, 89, 107, 0.35); }
+      #status.ok { color: var(--ok); border-color: rgba(53, 211, 153, 0.35); }
+      #permMsg.perm-ok { color: var(--ok); font-weight: 600; }
+      #permMsg.perm-warn { color: var(--warn); }
+
+      .spin {
+        display: inline-block; width: 11px; height: 11px;
+        border: 2px solid var(--line); border-top-color: var(--accent-2);
+        border-radius: 50%; animation: sp 0.7s linear infinite;
+        vertical-align: -1px; margin-right: 6px;
+      }
+      @keyframes sp { to { transform: rotate(360deg); } }
+
+      .footer {
+        text-align: center;
+        font-size: 9.5px;
+        color: #46506a;
+        padding: 2px 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="mark">🔗</div>
+      <div class="titles">
+        <h1>Multi Web API</h1>
+        <div class="sub">Importação de sessão WhatsApp</div>
+      </div>
+      <span id="badge" class="status-pill"><span class="dot"></span><span id="badgeText">…</span></span>
+    </div>
+
+    <div class="content">
+      <div class="stack">
+        <button id="open" class="secondary">↗ Abrir / focar WhatsApp Web</button>
+        <button id="dump">⬇ Fazer dump &amp; baixar JSON</button>
+      </div>
+
+      <label class="opt">
+        <input type="checkbox" id="wipeAfter" />
+        <span>Limpar storage local após o dump <em>(sem deslogar do servidor)</em></span>
+      </label>
+
+      <div id="wipeConfirm">
+        <p>⚠ <b>Isto vai apagar a sessão do WhatsApp deste navegador</b> (IndexedDB,
+          localStorage, caches) <b>sem</b> deslogar no servidor. A aba vai recarregar e
+          voltar para a tela de QR. As credenciais que você acabou de exportar
+          continuam válidas em outro cliente.</p>
+        <div class="row">
+          <button id="wipeYes" class="danger" style="margin:0">Sim, limpar</button>
+          <button id="wipeNo" class="ghost" style="margin:0">Cancelar</button>
+        </div>
+      </div>
+
+      <div id="card" class="section">
+        <div class="kv"><span class="k">regId</span><span class="v" id="rRegId">—</span></div>
+        <div class="kv"><span class="k">meJid</span><span class="v" id="rJid">—</span></div>
+        <div class="checks" id="rChecks"></div>
+        <div class="warn-line" id="rWarn" style="display:none"></div>
+        <div class="row" style="margin-top:10px">
+          <button id="copy" class="ghost" style="margin:0">Copiar JSON</button>
+          <button id="redownload" class="ghost" style="margin:0">Baixar de novo</button>
+        </div>
+      </div>
+
+      <details id="apiBox" class="section">
+        <summary>Enviar para uma API REST</summary>
+        <div>
+          <input id="endpoint" type="url" placeholder="https://sua-api.com/wa/import" />
+          <input id="authHeader" type="text" placeholder="Authorization: Bearer xxx (opcional)" />
+          <div id="permRow" style="display:none;font-size:11px;margin-bottom:8px">
+            <span id="permMsg"></span>
+            <button id="authorize" class="ghost" style="margin:6px 0 0">Autorizar host</button>
+          </div>
+          <div class="row">
+            <select id="method">
+              <option>POST</option>
+              <option>PUT</option>
+            </select>
+            <button id="send" style="margin:0">Dump &amp; enviar</button>
+          </div>
+        </div>
+      </details>
+
+      <div id="status">Verificando o WhatsApp Web…</div>
+      <div class="footer">Multi Web API <span id="ver"></span></div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
