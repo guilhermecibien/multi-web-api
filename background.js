@@ -1,20 +1,54 @@
 // background.js — orquestra o fluxo automatico: arma a sessao (ARM), abre e
 // acompanha a aba do WhatsApp Web (OPEN_WA), detecta login, extrai a sessao
-// quando o bridge.html pede (FORCE_EXTRACT) e envia direto para o backend do
-// tenant usando a url/token recebidos do proprio sistema (nunca um relay
-// nosso: cada instalacao do Whaticket fala direto com a extensao).
+// quando o bridge.html pede (FORCE_EXTRACT) e devolve o dump pra pagina.
+// Quem envia o dump para o backend do tenant e a propria pagina bridge.html
+// (fetch comum de site para site, sujeito a CORS) — a extensao nunca fala
+// diretamente com o backend do tenant, so precisa de host_permissions para
+// web.whatsapp.com. Depois que a pagina confirma o envio (CONFIRM_SENT), a
+// extensao limpa a copia local da sessao e fecha a aba do WhatsApp Web.
 'use strict';
 
 const WA_URL = 'https://web.whatsapp.com/';
 const LOGIN_POLL_INTERVAL_MS = 1500;
 const LOGIN_POLL_MAX_ATTEMPTS = 180; // ~4.5 min
 
-let armed = null; // { url, token, connectorTabId }
-let waTabId = null;
-let loginTimer = null;
+// O service worker de uma extensao MV3 e descartado pelo Chrome depois de
+// ~30s sem atividade (chamadas de API, mensagens). Guardar "armed"/"waTabId"
+// so em variaveis let os perde nesse restart — e o login manual no WhatsApp
+// Web (QR/passkey) facilmente demora mais que isso. Por isso persistimos em
+// chrome.storage.session: sobrevive ao restart do worker (mesma sessao do
+// navegador), mas nunca toca disco.
+let loginTimer = null; // timer em si nao sobrevive a restart; ok, so controla o poll atual
 let loginAttempts = 0;
 
-function sendStatus(step, extra) {
+async function getArmed() {
+  const { armed } = await chrome.storage.session.get('armed');
+  return armed || null;
+}
+
+async function setArmed(value) {
+  if (value == null) {
+    await chrome.storage.session.remove('armed');
+  } else {
+    await chrome.storage.session.set({ armed: value });
+  }
+}
+
+async function getWaTabId() {
+  const { waTabId } = await chrome.storage.session.get('waTabId');
+  return typeof waTabId === 'number' ? waTabId : null;
+}
+
+async function setWaTabId(value) {
+  if (value == null) {
+    await chrome.storage.session.remove('waTabId');
+  } else {
+    await chrome.storage.session.set({ waTabId: value });
+  }
+}
+
+async function sendStatus(step, extra) {
+  const armed = await getArmed();
   if (!armed || !armed.connectorTabId) return;
   chrome.tabs
     .sendMessage(armed.connectorTabId, Object.assign({ type: 'STATUS', step }, extra || {}))
@@ -38,12 +72,14 @@ function probeLogin() {
   }
 }
 
-function startLoginPolling() {
+function startLoginPolling(waTabId) {
   stopLoginPolling();
   loginTimer = setInterval(async () => {
     loginAttempts += 1;
 
-    if (!waTabId) {
+    const currentWaTabId = await getWaTabId();
+    if (currentWaTabId !== waTabId) {
+      // outra aba foi armada nesse meio tempo (novo ARM/OPEN_WA); este poll e obsoleto
       stopLoginPolling();
       return;
     }
@@ -82,24 +118,25 @@ async function handleArm(msg, sender) {
   if (!msg.url || !msg.token) {
     return { ok: false, error: 'url/token ausentes.' };
   }
-  armed = {
+  await setArmed({
     url: msg.url,
     token: msg.token,
     connectorTabId: sender && sender.tab ? sender.tab.id : null
-  };
-  waTabId = null;
+  });
+  await setWaTabId(null);
   stopLoginPolling();
   return { ok: true };
 }
 
 async function handleOpenWa() {
+  const armed = await getArmed();
   if (!armed) {
     return { ok: false, error: 'Sessao nao armada. Recarregue a pagina.' };
   }
   try {
     const tab = await chrome.tabs.create({ url: WA_URL });
-    waTabId = tab.id;
-    startLoginPolling();
+    await setWaTabId(tab.id);
+    startLoginPolling(tab.id);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : String(e) };
@@ -107,6 +144,8 @@ async function handleOpenWa() {
 }
 
 async function handleForceExtract() {
+  const armed = await getArmed();
+  const waTabId = await getWaTabId();
   if (!armed || !waTabId) {
     return { ok: false, error: 'Nada para extrair. Abra o WhatsApp Web primeiro.' };
   }
@@ -134,55 +173,46 @@ async function handleForceExtract() {
     return { ok: false, error };
   }
 
-  sendStatus('sending');
+  // O envio ao backend do tenant e feito pela pagina bridge.html (fetch de
+  // site para site, sujeito a CORS normal) — nao pela extensao. Isso evita
+  // que a extensao precise de host_permissions amplas para falar com
+  // qualquer dominio de cliente. A limpeza local e o fechamento da aba so
+  // acontecem depois que a pagina confirma o envio via CONFIRM_SENT.
+  return { ok: true, json: dumpResult.json, summary: dumpResult.summary };
+}
 
-  try {
-    const resp = await fetch(armed.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + armed.token
-      },
-      body: dumpResult.json
-    });
+async function handleConfirmSent() {
+  const waTabId = await getWaTabId();
 
-    if (!resp.ok) {
-      const text = await resp.text().catch(() => '');
-      const error = 'HTTP ' + resp.status + (text ? ': ' + text.slice(0, 300) : '');
-      sendStatus('error', { error, canRetry: true });
-      return { ok: false, error };
-    }
-
-    const closingTabId = waTabId;
-    waTabId = null;
-    armed = null;
-
-    // Limpa a copia local da sessao (sem deslogar do servidor) para evitar o
-    // mesmo device rodando ao mesmo tempo no navegador e no backend do tenant.
+  // Limpa a copia local da sessao (sem deslogar do servidor) para evitar o
+  // mesmo device rodando ao mesmo tempo no navegador e no backend do tenant.
+  if (waTabId) {
     try {
       await chrome.scripting.executeScript({
-        target: { tabId: closingTabId },
+        target: { tabId: waTabId },
         world: 'MAIN',
         func: clearWaStorage
       });
     } catch (e) {
       // best-effort; se falhar, a sessao no backend ja foi gravada mesmo assim
     }
-
-    sendStatus('done');
-
-    try {
-      if (closingTabId) await chrome.tabs.remove(closingTabId);
-    } catch (e) {
-      // aba pode ja ter sido fechada pelo usuario, sem problema
-    }
-
-    return { ok: true };
-  } catch (e) {
-    const error = e && e.message ? e.message : String(e);
-    sendStatus('error', { error, canRetry: true });
-    return { ok: false, error };
   }
+
+  // Avisa a aba do bridge.html ANTES de limpar "armed" — sendStatus depende
+  // de armed.connectorTabId pra saber pra onde mandar o aviso. Precisa ser
+  // aguardado, senao a limpeza abaixo pode vencer a leitura assincrona do
+  // storage dentro de sendStatus (race condition).
+  await sendStatus('done');
+  await setWaTabId(null);
+  await setArmed(null);
+
+  try {
+    if (waTabId) await chrome.tabs.remove(waTabId);
+  } catch (e) {
+    // aba pode ja ter sido fechada pelo usuario, sem problema
+  }
+
+  return { ok: true };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -200,6 +230,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'FORCE_EXTRACT':
         resp = await handleForceExtract();
         break;
+      case 'CONFIRM_SENT':
+        resp = await handleConfirmSent();
+        break;
       default:
         resp = { ok: false, error: 'Tipo de mensagem desconhecido: ' + msg.type };
     }
@@ -210,10 +243,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (tabId === waTabId) {
-    waTabId = null;
-    stopLoginPolling();
-  }
+  (async () => {
+    const currentWaTabId = await getWaTabId();
+    if (tabId === currentWaTabId) {
+      await setWaTabId(null);
+      stopLoginPolling();
+    }
+  })();
 });
 
 /**
@@ -444,9 +480,22 @@ async function runWaDump(opts) {
     }
 
     const sg = await open('signal-storage');
-    const [meta, signedPrekey] = await Promise.all([
+    // Descobre o nome real da store de one-time prekeys em vez de arriscar um
+    // nome fixo — so sabemos que ela existe em paralelo a 'signed-prekey-store'.
+    let oneTimePreKeyStoreName = null;
+    try {
+      const storeNames = Array.from(sg.objectStoreNames || []);
+      oneTimePreKeyStoreName = storeNames.find(
+        (n) => /pre.?key/i.test(n) && n !== 'signed-prekey-store'
+      ) || null;
+    } catch (e) {
+      console.warn('[wa-connector] failed to list signal-storage object stores:', e);
+    }
+
+    const [meta, signedPrekey, oneTimePreKeysRaw] = await Promise.all([
       getAll(sg, 'signal-meta-store'),
-      getAll(sg, 'signed-prekey-store')
+      getAll(sg, 'signed-prekey-store'),
+      oneTimePreKeyStoreName ? getAll(sg, oneTimePreKeyStoreName) : Promise.resolve([])
     ]);
     sg.close();
 
@@ -472,6 +521,21 @@ async function runWaDump(opts) {
       if (typeof v === 'string') advSecretKey = Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
       else if (v) advSecretKey = toUint8(v);
     } catch {}
+
+    // Pool de one-time prekeys ja publicadas no servidor pela sessao do
+    // navegador. Sem isso, a primeira mensagem que um contato manda apos a
+    // migracao pode falhar com "Invalid PreKey ID" (o remetente recebe do
+    // servidor um id antigo que o novo backend nao teria gerado sozinho).
+    // Layout das linhas pode variar; tenta os nomes de campo mais plausiveis.
+    const preKeys = oneTimePreKeysRaw
+      .map((r) => {
+        const keyId = Number(r.keyId ?? r.id ?? r.key);
+        const pub = toUint8(r.keyPair?.pubKey ?? r.pubKey ?? r.publicKey ?? r.public);
+        const priv = toUint8(r.keyPair?.privKey ?? r.privKey ?? r.privateKey ?? r.private);
+        if (!Number.isFinite(keyId) || !pub || !priv) return null;
+        return { keyId, pubKey: bufWrap(pub), privKey: bufWrap(priv) };
+      })
+      .filter(Boolean);
 
     const appStateSyncKeys = syncKeysRows
       .map((r) => {
@@ -574,11 +638,13 @@ async function runWaDump(opts) {
         platform: 'web'
       },
       appStateSyncKeys,
-      appStateVersions
+      appStateVersions,
+      preKeys
     };
 
     const summary = {
       regId: dump.device.registrationId,
+      preKeyCount: preKeys.length,
       meJid: dump.device.meJid,
       meLid: dump.device.meLid,
       hasNoiseKey: !!dump.device.noiseKey,

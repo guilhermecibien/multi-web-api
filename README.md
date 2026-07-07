@@ -38,3 +38,10 @@ A extensão atua como componente de apoio ao fluxo de conexão do sistema, permi
 - A extensão utiliza permissões amplas para funcionar em diferentes domínios.
 - Recomenda-se revisar as políticas internas do ambiente antes de publicar em produção.
 - Para distribuição pública, valide também os requisitos da Chrome Web Store.
+
+## Aviso de marca
+
+Esta extensão não é afiliada, endossada ou patrocinada pelo WhatsApp Inc., Meta
+Platforms, Inc. ou qualquer empresa do grupo Meta. "WhatsApp" é marca registrada
+de seus respectivos proprietários. A menção a "WhatsApp Web" descreve apenas a
+compatibilidade funcional da extensão.

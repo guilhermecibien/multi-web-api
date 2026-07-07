@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Multi Web API",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "minimum_chrome_version": "111",
   "description": "Conecta sessoes do WhatsApp Web ao seu sistema de forma automatica.",
   "icons": {
@@ -17,15 +17,17 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["scripting", "tabs", "downloads"],
+  "permissions": ["scripting", "tabs", "downloads", "storage"],
   "host_permissions": [
-    "https://web.whatsapp.com/*",
+    "https://web.whatsapp.com/*"
+  ],
+  "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
   ],
   "content_scripts": [
     {
-      "matches": ["http://*/bridge.html*", "https://*/bridge.html*"],
+      "matches": ["https://connect.zapchatpro.com.br/bridge.html*"],
       "js": ["content-bridge.js"],
       "run_at": "document_start"
     }

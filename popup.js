@@ -77,6 +77,7 @@ function renderCard(s) {
     ['noiseKey', s.hasNoiseKey],
     ['identityKey', s.hasIdentityKey],
     ['signedPreKey', s.hasSignedPreKey],
+    ['preKeys (' + (s.preKeyCount ?? 0) + ')', (s.preKeyCount ?? 0) > 0],
     ['appStateSyncKeys (' + s.appStateSyncKeys + ')', s.appStateSyncKeys > 0],
     ['appStateVersions (' + s.appStateVersions + ')', s.appStateVersions > 0]
   ]
@@ -626,9 +627,22 @@ async function runWaDump(opts) {
 
     // ── Run ──────────────────────────────────────────────────────────────
     const sg = await open('signal-storage')
-    const [meta, signedPrekey] = await Promise.all([
+    // Descobre o nome real da store de one-time prekeys em vez de arriscar um
+    // nome fixo — so sabemos que ela existe em paralelo a 'signed-prekey-store'.
+    let oneTimePreKeyStoreName = null
+    try {
+      const storeNames = Array.from(sg.objectStoreNames || [])
+      oneTimePreKeyStoreName = storeNames.find(
+        (n) => /pre.?key/i.test(n) && n !== 'signed-prekey-store'
+      ) || null
+    } catch (e) {
+      console.warn('[wa-connector] failed to list signal-storage object stores:', e)
+    }
+
+    const [meta, signedPrekey, oneTimePreKeysRaw] = await Promise.all([
       getAll(sg, 'signal-meta-store'),
-      getAll(sg, 'signed-prekey-store')
+      getAll(sg, 'signed-prekey-store'),
+      oneTimePreKeyStoreName ? getAll(sg, oneTimePreKeyStoreName) : Promise.resolve([])
     ])
     sg.close()
 
@@ -654,6 +668,20 @@ async function runWaDump(opts) {
       if (typeof v === 'string') advSecretKey = Uint8Array.from(atob(v), (c) => c.charCodeAt(0))
       else if (v) advSecretKey = toUint8(v)
     } catch {}
+
+    // Pool de one-time prekeys ja publicadas no servidor pela sessao do
+    // navegador. Sem isso, a primeira mensagem que um contato manda apos a
+    // migracao pode falhar com "Invalid PreKey ID". Layout das linhas pode
+    // variar; tenta os nomes de campo mais plausiveis.
+    const preKeys = oneTimePreKeysRaw
+      .map((r) => {
+        const keyId = Number(r.keyId ?? r.id ?? r.key)
+        const pub = toUint8(r.keyPair?.pubKey ?? r.pubKey ?? r.publicKey ?? r.public)
+        const priv = toUint8(r.keyPair?.privKey ?? r.privKey ?? r.privateKey ?? r.private)
+        if (!Number.isFinite(keyId) || !pub || !priv) return null
+        return { keyId, pubKey: bufWrap(pub), privKey: bufWrap(priv) }
+      })
+      .filter(Boolean)
 
     const appStateSyncKeys = syncKeysRows
       .map((r) => {
@@ -756,11 +784,13 @@ async function runWaDump(opts) {
         platform: 'web'
       },
       appStateSyncKeys,
-      appStateVersions
+      appStateVersions,
+      preKeys
     }
 
     const summary = {
       regId: dump.device.registrationId,
+      preKeyCount: preKeys.length,
       meJid: dump.device.meJid,
       meLid: dump.device.meLid,
       hasNoiseKey: !!dump.device.noiseKey,
